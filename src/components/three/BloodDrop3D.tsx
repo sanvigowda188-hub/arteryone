@@ -25,11 +25,12 @@ function createTeardropProfile(): THREE.Vector2[] {
     const t = i / steps; // 0 (bottom) -> 1 (tip)
     const y = -0.85 + t * 1.95;
     // Smooth teardrop envelope: rounded bulb at bottom, pinched tip at top
-    const radius =
+    const rawRadius =
       t < 0.42
         ? Math.sin((t / 0.42) * (Math.PI / 2)) * 0.68
-        : Math.pow(1 - (t - 0.42) / 0.58, 1.35) * 0.68;
-    pts.push(new THREE.Vector2(Math.max(0.001, radius), y));
+        : Math.pow(Math.max(0, 1 - (t - 0.42) / 0.58), 1.35) * 0.68;
+    const radius = Number.isFinite(rawRadius) ? Math.max(0.001, rawRadius) : 0.001;
+    pts.push(new THREE.Vector2(radius, y));
   }
   return pts;
 }

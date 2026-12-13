@@ -84,7 +84,11 @@
     "invalidCredentials": "Invalid email/phone or password. Use the role switcher below or check your input.",
     "requiredField": "This field is required.",
     "invalidPhoneOrEmail": "Enter a valid email address or 10-digit Indian mobile number.",
-    "passwordMin": "Password must be at least 6 characters."
+    "passwordMin": "Password must be at least 6 characters.",
+    "googleSignIn": "Continue with Google",
+    "googleRoleLabel": "Role for new Google account",
+    "googleHint": "Sign in securely with Google to persist your profile, requests, and alerts in Cloud Firestore.",
+    "cloudSynced": "Cloud Synced"
   },
   "roles": {
     "DONOR": "Donor",

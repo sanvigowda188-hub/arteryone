@@ -1,5 +1,10 @@
 import type {AppNotification, Institution, NgoCampaign, User} from '../types';
 import {eventBus} from './eventBus';
+import {
+  syncCampaignCreateToFirestore,
+  syncInstitutionDocUploadToFirestore,
+  syncVolunteerSignupToFirestore,
+} from './firebaseSync';
 import {loadDb, makeId, saveDb, simulateLatency} from './storage';
 
 /** Maps to: GET /campaigns */
@@ -55,6 +60,7 @@ export async function createCampaign(payload: CreateCampaignPayload): Promise<Ng
   };
   db.ngo_campaigns.unshift(camp);
   saveDb(db);
+  await syncCampaignCreateToFirestore(camp);
   eventBus.emit({type: 'CAMPAIGN_UPDATED', payload: {campaignId: camp.id}});
   return camp;
 }
@@ -68,6 +74,8 @@ export async function registerAsVolunteer(campaignId: string, userId: string): P
   if (!camp.registered_volunteers.includes(userId)) {
     camp.registered_volunteers.push(userId);
     saveDb(db);
+    const volUser = db.users.find((u) => u.id === userId);
+    await syncVolunteerSignupToFirestore(campaignId, volUser?.display_name || userId);
     eventBus.emit({type: 'CAMPAIGN_UPDATED', payload: {campaignId}});
   }
   return camp;
@@ -121,6 +129,7 @@ export async function uploadVerificationDoc(institutionId: string, fileName: str
     inst.verification_status = 'PENDING';
   }
   saveDb(db);
+  await syncInstitutionDocUploadToFirestore(institutionId, fileName, inst.verification_status);
   eventBus.emit({type: 'DATA_CHANGED', payload: {table: 'institutions'}});
   return inst;
 }

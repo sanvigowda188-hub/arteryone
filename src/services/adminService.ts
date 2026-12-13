@@ -1,5 +1,10 @@
 import type {AuditLog, Institution, ModerationStatus, NgoCampaign, User, VerificationStatus} from '../types';
 import {eventBus} from './eventBus';
+import {
+  syncAdminModerateCampaignToFirestore,
+  syncAdminVerifyInstitutionToFirestore,
+  writeAuditLogToFirestore,
+} from './firebaseSync';
 import {loadDb, makeId, saveDb, simulateLatency} from './storage';
 
 /** Maps to: GET /admin/overview */
@@ -31,7 +36,7 @@ export async function verifyInstitution(
   if (!inst) throw new Error('INSTITUTION_NOT_FOUND');
   inst.verification_status = status;
 
-  db.audit_logs.unshift({
+  const auditEntry: AuditLog = {
     id: makeId('aud'),
     actor_user_id: adminUser.id,
     actor_name: adminUser.display_name,
@@ -41,9 +46,11 @@ export async function verifyInstitution(
     target_record_id: institutionId,
     details: `${inst.name} marked ${status}`,
     created_at: new Date().toISOString(),
-  });
+  };
+  db.audit_logs.unshift(auditEntry);
 
   saveDb(db);
+  await syncAdminVerifyInstitutionToFirestore(institutionId, status, auditEntry);
   eventBus.emit({type: 'DATA_CHANGED', payload: {table: 'institutions'}});
   return inst;
 }
@@ -60,7 +67,7 @@ export async function moderateCampaign(
   if (!camp) throw new Error('CAMPAIGN_NOT_FOUND');
   camp.moderation_status = status;
 
-  db.audit_logs.unshift({
+  const auditEntry: AuditLog = {
     id: makeId('aud'),
     actor_user_id: adminUser.id,
     actor_name: adminUser.display_name,
@@ -70,9 +77,11 @@ export async function moderateCampaign(
     target_record_id: campaignId,
     details: `${camp.title_en} moderated as ${status}`,
     created_at: new Date().toISOString(),
-  });
+  };
+  db.audit_logs.unshift(auditEntry);
 
   saveDb(db);
+  await syncAdminModerateCampaignToFirestore(campaignId, status, auditEntry);
   eventBus.emit({type: 'CAMPAIGN_UPDATED', payload: {campaignId}});
   return camp;
 }
@@ -81,7 +90,7 @@ export async function moderateCampaign(
 export async function logHealthProfileView(actor: User, targetUserId: string): Promise<void> {
   await simulateLatency(80);
   const db = loadDb();
-  db.audit_logs.unshift({
+  const auditEntry: AuditLog = {
     id: makeId('aud'),
     actor_user_id: actor.id,
     actor_name: actor.display_name,
@@ -91,7 +100,9 @@ export async function logHealthProfileView(actor: User, targetUserId: string): P
     target_record_id: targetUserId,
     details: 'Encrypted donor health fields decrypted for view',
     created_at: new Date().toISOString(),
-  });
+  };
+  db.audit_logs.unshift(auditEntry);
   saveDb(db);
+  await writeAuditLogToFirestore(auditEntry);
   eventBus.emit({type: 'DATA_CHANGED', payload: {table: 'audit_logs'}});
 }

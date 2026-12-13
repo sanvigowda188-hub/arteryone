@@ -1,5 +1,6 @@
 import type {
   AppNotification,
+  AuditLog,
   BloodComponent,
   BloodGroup,
   BloodRequest,
@@ -10,6 +11,11 @@ import type {
   User,
 } from '../types';
 import {eventBus} from './eventBus';
+import {
+  syncBloodRequestCreateToFirestore,
+  syncInvitationResponseToFirestore,
+  syncSecureMessageToFirestore,
+} from './firebaseSync';
 import {computeRankedDonors, type RankedDonorMatch} from './matchingEngine';
 import {loadDb, makeId, saveDb, simulateLatency} from './storage';
 
@@ -142,11 +148,13 @@ export async function createBloodRequest(payload: CreateRequestPayload): Promise
   const targetMatches = (eligibleAvailable.length > 0 ? eligibleAvailable : ranked.filter((m) => m.intervalEligible)).slice(0, 6);
 
   const notifiedIds: string[] = [];
+  const createdInvitations: DonorInvitation[] = [];
+  const createdNotifications: AppNotification[] = [];
   const thirtyMinsAgo = Date.now() - 30 * 60 * 1000;
 
   for (const match of targetMatches) {
     const invitation: DonorInvitation = {
-      id: makeId('invit'),
+      id: `${newRequest.id}_${match.donor.user_id}`,
       request_id: newRequest.id,
       donor_id: match.donor.user_id,
       match_score: match.score,
@@ -158,6 +166,7 @@ export async function createBloodRequest(payload: CreateRequestPayload): Promise
       created_at: now,
     };
     db.donor_invitations.unshift(invitation);
+    createdInvitations.push(invitation);
 
     // Throttle repeat emergency notifications to the same donor unless CRITICAL
     const recentlyAlerted = db.notifications.some(
@@ -186,11 +195,12 @@ export async function createBloodRequest(payload: CreateRequestPayload): Promise
         created_at: now,
       };
       db.notifications.unshift(notif);
+      createdNotifications.push(notif);
       notifiedIds.push(match.donor.user_id);
     }
   }
 
-  db.audit_logs.unshift({
+  const auditEntry: AuditLog = {
     id: makeId('aud'),
     actor_user_id: payload.actor_user_id,
     actor_name: payload.actor_name,
@@ -200,9 +210,16 @@ export async function createBloodRequest(payload: CreateRequestPayload): Promise
     target_record_id: newRequest.id,
     details: `${newRequest.urgency_level} ${newRequest.blood_group} ${newRequest.component} (${newRequest.units_required}u) · ${targetMatches.length} donors matched`,
     created_at: now,
-  });
+  };
+  db.audit_logs.unshift(auditEntry);
 
   saveDb(db);
+  await syncBloodRequestCreateToFirestore({
+    request: newRequest,
+    invitations: createdInvitations,
+    notifications: createdNotifications,
+    auditLog: auditEntry,
+  });
 
   if (newRequest.urgency_level === 'CRITICAL') {
     eventBus.emit({
@@ -317,7 +334,7 @@ export async function inviteSpecificDonor(requestId: string, donorId: string): P
 
   const now = new Date().toISOString();
   const invitation: DonorInvitation = {
-    id: makeId('invit'),
+    id: `${requestId}_${donorId}`,
     request_id: requestId,
     donor_id: donorId,
     match_score: ranked?.score ?? 75,
@@ -400,6 +417,9 @@ export async function respondToInvitation(
   const req = db.blood_requests.find((r) => r.id === inv.request_id);
   const donor = db.donor_profiles.find((d) => d.user_id === inv.donor_id);
 
+  let createdNotif: AppNotification | undefined;
+  let hospitalOwnerUid: string | undefined;
+
   if (req && responseStatus === 'ACCEPTED' && prev !== 'ACCEPTED') {
     req.units_confirmed = Math.min(req.units_required, req.units_confirmed + 1);
     if (req.units_confirmed >= req.units_required) {
@@ -410,7 +430,8 @@ export async function respondToInvitation(
 
     const hospital = db.institutions.find((i) => i.id === req.hospital_id);
     if (hospital) {
-      const notif: AppNotification = {
+      hospitalOwnerUid = hospital.owner_user_id;
+      createdNotif = {
         id: makeId('notif'),
         recipient_user_id: hospital.owner_user_id,
         event_type: 'DONOR_ACCEPTED',
@@ -422,15 +443,21 @@ export async function respondToInvitation(
         is_read: false,
         created_at: new Date().toISOString(),
       };
-      db.notifications.unshift(notif);
+      db.notifications.unshift(createdNotif);
       eventBus.emit({
         type: 'NOTIFICATION_CREATED',
-        payload: {recipientUserIds: [hospital.owner_user_id], notification: notif},
+        payload: {recipientUserIds: [hospital.owner_user_id], notification: createdNotif},
       });
     }
   }
 
   saveDb(db);
+  await syncInvitationResponseToFirestore({
+    invitation: inv,
+    request: req,
+    hospitalOwnerUid,
+    notification: createdNotif,
+  });
   eventBus.emit({type: 'REQUEST_UPDATED', payload: {requestId: inv.request_id}});
   return inv;
 }
@@ -469,6 +496,7 @@ export async function sendSecureMessage(params: {
   };
   db.secure_messages.push(msg);
   saveDb(db);
+  await syncSecureMessageToFirestore(msg);
   eventBus.emit({type: 'REQUEST_UPDATED', payload: {requestId: params.requestId}});
   return msg;
 }

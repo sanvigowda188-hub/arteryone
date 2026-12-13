@@ -1,5 +1,6 @@
 import type {AppNotification, BloodComponent, BloodGroup, BloodInventoryItem, StorageStatus} from '../types';
 import {eventBus} from './eventBus';
+import {syncInventoryAddToFirestore, syncInventoryUpdateToFirestore} from './firebaseSync';
 import {loadDb, makeId, saveDb, simulateLatency} from './storage';
 
 function refreshExpiryStatuses(): void {
@@ -61,6 +62,7 @@ export async function addInventoryBatch(payload: AddInventoryPayload): Promise<B
   };
   db.blood_inventory.unshift(item);
   saveDb(db);
+  await syncInventoryAddToFirestore(item);
   eventBus.emit({type: 'INVENTORY_UPDATED', payload: {bloodBankId: payload.blood_bank_id}});
   return item;
 }
@@ -82,10 +84,11 @@ export async function updateInventoryBatch(
     item.storage_status = updates.storage_status;
   }
 
+  let lowStockNotif: AppNotification | undefined;
   if (item.available_units < 4 && item.storage_status === 'AVAILABLE') {
     const bank = db.institutions.find((i) => i.id === item.blood_bank_id);
     if (bank) {
-      const notif: AppNotification = {
+      lowStockNotif = {
         id: makeId('notif'),
         recipient_user_id: bank.owner_user_id,
         event_type: 'STOCK_ALERT',
@@ -97,15 +100,16 @@ export async function updateInventoryBatch(
         is_read: false,
         created_at: new Date().toISOString(),
       };
-      db.notifications.unshift(notif);
+      db.notifications.unshift(lowStockNotif);
       eventBus.emit({
         type: 'NOTIFICATION_CREATED',
-        payload: {recipientUserIds: [bank.owner_user_id], notification: notif},
+        payload: {recipientUserIds: [bank.owner_user_id], notification: lowStockNotif},
       });
     }
   }
 
   saveDb(db);
+  await syncInventoryUpdateToFirestore(item, lowStockNotif);
   eventBus.emit({type: 'INVENTORY_UPDATED', payload: {bloodBankId: item.blood_bank_id}});
   return item;
 }

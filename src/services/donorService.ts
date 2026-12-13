@@ -1,11 +1,18 @@
 import type {
   AppNotification,
+  AuditLog,
   DonationHistoryItem,
   DonorHealthProfile,
   DonorProfile,
   FcmDeviceRegistration,
 } from '../types';
 import {eventBus} from './eventBus';
+import {
+  syncDonorAvailabilityToFirestore,
+  syncFcmDeviceToFirestore,
+  syncHealthConsentToFirestore,
+  syncMarkNotificationRead,
+} from './firebaseSync';
 import {loadDb, makeId, saveDb, simulateLatency} from './storage';
 
 /** Maps to: GET /donors/me */
@@ -33,6 +40,7 @@ export async function toggleDonorAvailability(userId: string, isAvailable: boole
   if (!profile) throw new Error('DONOR_NOT_FOUND');
   profile.is_available = isAvailable;
   saveDb(db);
+  await syncDonorAvailabilityToFirestore(isAvailable);
   eventBus.emit({type: 'DATA_CHANGED', payload: {table: 'donor_profiles'}});
   return profile;
 }
@@ -48,7 +56,7 @@ export async function updateHealthConsent(userId: string, granted: boolean): Pro
   hp.consent_updated_at = now;
 
   const user = db.users.find((u) => u.id === userId);
-  db.audit_logs.unshift({
+  const auditEntry: AuditLog = {
     id: makeId('aud'),
     actor_user_id: userId,
     actor_name: user?.display_name || userId,
@@ -58,9 +66,11 @@ export async function updateHealthConsent(userId: string, granted: boolean): Pro
     target_record_id: userId,
     details: granted ? 'DPDP consent granted' : 'DPDP consent withdrawn by donor',
     created_at: now,
-  });
+  };
+  db.audit_logs.unshift(auditEntry);
 
   saveDb(db);
+  await syncHealthConsentToFirestore(granted, auditEntry);
   eventBus.emit({type: 'DATA_CHANGED', payload: {table: 'donor_health_profiles'}});
   return hp;
 }
@@ -83,18 +93,22 @@ export async function markNotificationRead(notificationId: string): Promise<void
     notif.is_read = true;
     saveDb(db);
   }
+  await syncMarkNotificationRead(notificationId);
 }
 
 /** Maps to: POST /notifications/read-all */
 export async function markAllNotificationsRead(userId: string): Promise<void> {
   await simulateLatency(80);
   const db = loadDb();
+  const unreadIds: string[] = [];
   for (const n of db.notifications) {
-    if (n.recipient_user_id === userId) {
+    if (n.recipient_user_id === userId && !n.is_read) {
       n.is_read = true;
+      unreadIds.push(n.id);
     }
   }
   saveDb(db);
+  await Promise.all(unreadIds.map((id) => syncMarkNotificationRead(id)));
 }
 
 /** Maps to: GET /fcm/token */
@@ -121,5 +135,6 @@ export async function registerFcmToken(userId: string, deviceLabel: string): Pro
     db.fcm_devices.push(record);
   }
   saveDb(db);
+  await syncFcmDeviceToFirestore(record);
   return record;
 }

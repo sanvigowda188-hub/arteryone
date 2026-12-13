@@ -1,0 +1,366 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public non-PII user account profile and role binding.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "role": {"type": "string", "enum": ["DONOR", "HOSPITAL", "BLOOD_BANK", "NGO", "ADMIN"]},
+        "preferred_lang": {"type": "string", "enum": ["en", "kn"]},
+        "display_name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "institution_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "is_active": {"type": "boolean"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "role", "preferred_lang", "display_name", "is_active", "created_at", "updated_at"]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Isolated PII contact details readable only by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "email": {"type": "string", "minLength": 3, "maxLength": 160},
+        "phone_number": {"type": "string", "minLength": 6, "maxLength": 20},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "email", "phone_number", "updated_at"]
+    },
+    "DonorProfile": {
+      "title": "DonorProfile",
+      "description": "Donor matching profile with blood group, Karnataka district, and 90-day eligibility metadata.",
+      "type": "object",
+      "properties": {
+        "user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "full_name": {"type": "string", "minLength": 2, "maxLength": 120},
+        "date_of_birth": {"type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "blood_group": {"type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]},
+        "district": {"type": "string", "minLength": 2, "maxLength": 80},
+        "city_locality": {"type": "string", "minLength": 2, "maxLength": 120},
+        "gps_consent": {"type": "boolean"},
+        "latitude": {"type": "number"},
+        "longitude": {"type": "number"},
+        "is_available": {"type": "boolean"},
+        "last_donation_date": {"type": "string", "maxLength": 10},
+        "eligibility_status": {"type": "string", "enum": ["ELIGIBLE", "PENDING_REVIEW", "DEFERRED_INTERVAL", "INELIGIBLE_AGE"]},
+        "donation_count": {"type": "integer"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["user_id", "full_name", "date_of_birth", "blood_group", "district", "city_locality", "gps_consent", "is_available", "eligibility_status", "donation_count", "created_at", "updated_at"]
+    },
+    "DonorHealthProfile": {
+      "title": "DonorHealthProfile",
+      "description": "DPDP-consented encrypted donor health fields.",
+      "type": "object",
+      "properties": {
+        "user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "conditions_encrypted": {"type": "string", "maxLength": 1000},
+        "medications_encrypted": {"type": "string", "maxLength": 1000},
+        "allergies_encrypted": {"type": "string", "maxLength": 1000},
+        "emergency_contact": {"type": "string", "minLength": 6, "maxLength": 24},
+        "health_consent_given": {"type": "boolean"},
+        "consent_updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["user_id", "conditions_encrypted", "medications_encrypted", "allergies_encrypted", "emergency_contact", "health_consent_given", "consent_updated_at"]
+    },
+    "Institution": {
+      "title": "Institution",
+      "description": "Verified Karnataka hospital, blood bank, or NGO.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "owner_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "type": {"type": "string", "enum": ["HOSPITAL", "BLOOD_BANK", "NGO"]},
+        "name": {"type": "string", "minLength": 2, "maxLength": 160},
+        "name_kn": {"type": "string", "minLength": 2, "maxLength": 160},
+        "license_reg_number": {"type": "string", "minLength": 3, "maxLength": 64},
+        "district": {"type": "string", "minLength": 2, "maxLength": 80},
+        "city_locality": {"type": "string", "minLength": 2, "maxLength": 120},
+        "address": {"type": "string", "minLength": 4, "maxLength": 240},
+        "lat": {"type": "number"},
+        "lng": {"type": "number"},
+        "verification_status": {"type": "string", "enum": ["PENDING", "VERIFIED", "REJECTED"]},
+        "verification_doc_name": {"type": "string", "maxLength": 160},
+        "phone": {"type": "string", "minLength": 6, "maxLength": 24},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "owner_user_id", "type", "name", "name_kn", "license_reg_number", "district", "city_locality", "address", "lat", "lng", "verification_status", "phone", "created_at", "updated_at"]
+    },
+    "BloodInventoryBatch": {
+      "title": "BloodInventoryBatch",
+      "description": "Blood bank inventory batch tracked by group, component, expiry, and storage status.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "blood_bank_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "owner_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "blood_group": {"type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]},
+        "component": {"type": "string", "enum": ["WHOLE_BLOOD", "PRBC", "PLATELETS", "FFP"]},
+        "available_units": {"type": "integer"},
+        "collection_date": {"type": "string", "minLength": 10, "maxLength": 10},
+        "expiry_date": {"type": "string", "minLength": 10, "maxLength": 10},
+        "storage_status": {"type": "string", "enum": ["AVAILABLE", "QUARANTINED", "EXPIRED"]},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "blood_bank_id", "owner_user_id", "blood_group", "component", "available_units", "collection_date", "expiry_date", "storage_status", "created_at", "updated_at"]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Hospital blood request (patient_ref_code strictly isolated in internal subcollection).",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "hospital_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "hospital_owner_uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "blood_group": {"type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]},
+        "component": {"type": "string", "enum": ["WHOLE_BLOOD", "PRBC", "PLATELETS", "FFP"]},
+        "units_required": {"type": "integer"},
+        "units_confirmed": {"type": "integer"},
+        "urgency_level": {"type": "string", "enum": ["ROUTINE", "URGENT", "CRITICAL"]},
+        "status": {"type": "string", "enum": ["OPEN", "PARTIAL", "FULFILLED", "EXPIRED"]},
+        "required_by": {"type": "string", "maxLength": 40},
+        "notes": {"type": "string", "maxLength": 300},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "hospital_id", "hospital_owner_uid", "blood_group", "component", "units_required", "units_confirmed", "urgency_level", "status", "required_by", "created_at", "updated_at"]
+    },
+    "BloodRequestInternal": {
+      "title": "BloodRequestInternal",
+      "description": "Restricted clinical reference code visible only to the owning hospital and admins.",
+      "type": "object",
+      "properties": {
+        "patient_ref_code": {"type": "string", "minLength": 2, "maxLength": 64},
+        "hospital_owner_uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["patient_ref_code", "hospital_owner_uid", "updated_at"]
+    },
+    "DonorInvitation": {
+      "title": "DonorInvitation",
+      "description": "Matched donor invitation with explainable scoring.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "request_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "hospital_owner_uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "donor_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "match_score": {"type": "integer"},
+        "match_explanation_en": {"type": "string", "minLength": 4, "maxLength": 300},
+        "match_explanation_kn": {"type": "string", "minLength": 4, "maxLength": 300},
+        "approx_distance_km": {"type": "number"},
+        "response_status": {"type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"]},
+        "responded_at": {"type": "string", "maxLength": 40},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "request_id", "hospital_owner_uid", "donor_id", "match_score", "match_explanation_en", "match_explanation_kn", "approx_distance_km", "response_status", "created_at", "updated_at"]
+    },
+    "SecureMessage": {
+      "title": "SecureMessage",
+      "description": "In-app coordination message scoped to a blood request.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "request_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "sender_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "sender_name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "recipient_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "content": {"type": "string", "minLength": 1, "maxLength": 600},
+        "created_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "request_id", "sender_user_id", "sender_name", "recipient_user_id", "content", "created_at"]
+    },
+    "NgoCampaign": {
+      "title": "NgoCampaign",
+      "description": "Moderated NGO blood donation camp schedule.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "organizer_institution_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "organizer_owner_uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "title_en": {"type": "string", "minLength": 3, "maxLength": 160},
+        "title_kn": {"type": "string", "minLength": 3, "maxLength": 160},
+        "description_en": {"type": "string", "minLength": 3, "maxLength": 500},
+        "description_kn": {"type": "string", "minLength": 3, "maxLength": 500},
+        "venue": {"type": "string", "minLength": 3, "maxLength": 200},
+        "district": {"type": "string", "minLength": 2, "maxLength": 80},
+        "lat": {"type": "number"},
+        "lng": {"type": "number"},
+        "start_time": {"type": "string", "maxLength": 40},
+        "end_time": {"type": "string", "maxLength": 40},
+        "moderation_status": {"type": "string", "enum": ["PENDING_APPROVAL", "APPROVED", "REJECTED"]},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "organizer_institution_id", "organizer_owner_uid", "title_en", "title_kn", "description_en", "description_kn", "venue", "district", "lat", "lng", "start_time", "end_time", "moderation_status", "created_at", "updated_at"]
+    },
+    "CampVolunteer": {
+      "title": "CampVolunteer",
+      "description": "Volunteer sign-up subcollection record for an NGO campaign.",
+      "type": "object",
+      "properties": {
+        "user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "display_name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "registered_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["user_id", "display_name", "registered_at"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Bilingual user notification document.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "sender_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "recipient_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "event_type": {"type": "string", "enum": ["EMERGENCY_REQUEST", "DONOR_ACCEPTED", "STOCK_ALERT", "CAMPAIGN"]},
+        "title_en": {"type": "string", "minLength": 2, "maxLength": 180},
+        "title_kn": {"type": "string", "minLength": 2, "maxLength": 180},
+        "body_en": {"type": "string", "minLength": 2, "maxLength": 400},
+        "body_kn": {"type": "string", "minLength": 2, "maxLength": 400},
+        "request_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "urgency": {"type": "string", "enum": ["ROUTINE", "URGENT", "CRITICAL"]},
+        "blood_group": {"type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]},
+        "campaign_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "blood_bank_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "is_read": {"type": "boolean"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "updated_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "sender_user_id", "recipient_user_id", "event_type", "title_en", "title_kn", "body_en", "body_kn", "is_read", "created_at", "updated_at"]
+    },
+    "DonationHistoryItem": {
+      "title": "DonationHistoryItem",
+      "description": "Completed blood donation record for a donor.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "donor_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "institution_name": {"type": "string", "minLength": 2, "maxLength": 160},
+        "district": {"type": "string", "minLength": 2, "maxLength": 80},
+        "component": {"type": "string", "enum": ["WHOLE_BLOOD", "PRBC", "PLATELETS", "FFP"]},
+        "units": {"type": "integer"},
+        "donated_at": {"type": "string", "minLength": 10, "maxLength": 10},
+        "lives_impacted": {"type": "integer"},
+        "created_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "donor_id", "institution_name", "district", "component", "units", "donated_at", "lives_impacted", "created_at"]
+    },
+    "FcmDevice": {
+      "title": "FcmDevice",
+      "description": "Push notification device registration per user.",
+      "type": "object",
+      "properties": {
+        "user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "device_label": {"type": "string", "minLength": 1, "maxLength": 120},
+        "token": {"type": "string", "minLength": 6, "maxLength": 256},
+        "enabled": {"type": "boolean"},
+        "registered_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["user_id", "device_label", "token", "enabled", "registered_at"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and clinical audit trail entry.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "actor_user_id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "actor_name": {"type": "string", "minLength": 1, "maxLength": 120},
+        "actor_role": {"type": "string", "enum": ["DONOR", "HOSPITAL", "BLOOD_BANK", "NGO", "ADMIN"]},
+        "action": {"type": "string", "minLength": 2, "maxLength": 64},
+        "target_table": {"type": "string", "minLength": 2, "maxLength": 64},
+        "target_record_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "details": {"type": "string", "maxLength": 300},
+        "created_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["id", "actor_user_id", "actor_name", "actor_role", "action", "target_table", "target_record_id", "created_at"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted admin role assignment document.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "granted_at": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "granted_at"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {"$ref": "#/entities/UserPublic"},
+      "description": "Public account metadata without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {"$ref": "#/entities/UserPrivateContact"},
+      "description": "Private PII contact document isolated per user."
+    },
+    "/donor_profiles/{userId}": {
+      "schema": {"$ref": "#/entities/DonorProfile"},
+      "description": "Donor matching profile."
+    },
+    "/donor_health_profiles/{userId}": {
+      "schema": {"$ref": "#/entities/DonorHealthProfile"},
+      "description": "Encrypted DPDP donor health fields."
+    },
+    "/institutions/{institutionId}": {
+      "schema": {"$ref": "#/entities/Institution"},
+      "description": "Hospitals, blood banks, and NGOs."
+    },
+    "/blood_inventory/{batchId}": {
+      "schema": {"$ref": "#/entities/BloodInventoryBatch"},
+      "description": "Blood bank stock batches."
+    },
+    "/blood_requests/{requestId}": {
+      "schema": {"$ref": "#/entities/BloodRequest"},
+      "description": "Hospital blood requests."
+    },
+    "/blood_requests/{requestId}/internal/{docId}": {
+      "schema": {"$ref": "#/entities/BloodRequestInternal"},
+      "description": "Restricted patient reference code isolated from donors."
+    },
+    "/blood_requests/{requestId}/messages/{messageId}": {
+      "schema": {"$ref": "#/entities/SecureMessage"},
+      "description": "Secure hospital-donor coordination messages."
+    },
+    "/donor_invitations/{invitationId}": {
+      "schema": {"$ref": "#/entities/DonorInvitation"},
+      "description": "Matched donor invitations."
+    },
+    "/ngo_campaigns/{campaignId}": {
+      "schema": {"$ref": "#/entities/NgoCampaign"},
+      "description": "Moderated NGO blood donation camps."
+    },
+    "/ngo_campaigns/{campaignId}/volunteers/{volunteerId}": {
+      "schema": {"$ref": "#/entities/CampVolunteer"},
+      "description": "Volunteers registered for a camp."
+    },
+    "/notifications/{notificationId}": {
+      "schema": {"$ref": "#/entities/AppNotification"},
+      "description": "User-scoped notifications."
+    },
+    "/donation_history/{historyId}": {
+      "schema": {"$ref": "#/entities/DonationHistoryItem"},
+      "description": "Donor donation history records."
+    },
+    "/fcm_devices/{userId}": {
+      "schema": {"$ref": "#/entities/FcmDevice"},
+      "description": "Per-user push notification device registration."
+    },
+    "/audit_logs/{logId}": {
+      "schema": {"$ref": "#/entities/AuditLog"},
+      "description": "Immutable audit log entries."
+    },
+    "/admins/{uid}": {
+      "schema": {"$ref": "#/entities/AdminMarker"},
+      "description": "Admin role verification documents."
+    }
+  }
+}

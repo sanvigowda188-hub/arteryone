@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useState} from 'react';
+import {onAuthStateChanged, type User as FirebaseUser} from 'firebase/auth';
 import {ArrowLeft} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {BilingualChatbot} from './components/chatbot/BilingualChatbot';
@@ -6,6 +7,7 @@ import {DemoModePanel} from './components/demo/DemoModePanel';
 import {AppShell, LanguageToggle, type AppRoute} from './components/layout/AppShell';
 import {CriticalAlertOverlay} from './components/notifications/CriticalAlertOverlay';
 import {Button} from './components/ui/Primitives';
+import {auth} from './firebase';
 import {AdminDashboardPage, AuditLogsPage} from './pages/AdminPages';
 import {AnalyticsPage} from './pages/AnalyticsPage';
 import {AuthPage} from './pages/AuthPage';
@@ -21,7 +23,12 @@ import {ProfileConsentPage} from './pages/ProfileConsentPage';
 import {logout, refreshSessionIfNeeded, updatePreferredLanguage} from './services/authService';
 import {listNotifications} from './services/donorService';
 import {eventBus} from './services/eventBus';
-import {reloadDbFromStorage} from './services/storage';
+import {
+  hydrateFromFirestore,
+  loadSessionUserFromFirestore,
+  startRealtimeFirestoreListeners,
+} from './services/firebaseSync';
+import {reloadDbFromStorage, saveSession} from './services/storage';
 import type {AuthSession, BloodRequest, Language, UserRole} from './types';
 
 function defaultRouteForRole(role: UserRole): AppRoute {
@@ -42,6 +49,8 @@ function defaultRouteForRole(role: UserRole): AppRoute {
 export default function App() {
   const {t, i18n} = useTranslation();
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [booting, setBooting] = useState(true);
   const [route, setRoute] = useState<AppRoute>('landing');
   const [selectedRequestId, setSelectedRequestId] = useState<string>('req_1');
@@ -77,19 +86,57 @@ export default function App() {
     setUnreadCount(list.filter((n) => !n.is_read).length);
   }, []);
 
+  // Auth readiness gate for Firebase Auth
   useEffect(() => {
-    (async () => {
-      const existing = await refreshSessionIfNeeded();
-      if (existing) {
-        setSession(existing);
-        if (existing.user.preferred_lang && existing.user.preferred_lang !== i18n.language) {
-          await i18n.changeLanguage(existing.user.preferred_lang);
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      setAuthReady(true);
+      if (fbUser) {
+        try {
+          const fsUser = await loadSessionUserFromFirestore(fbUser);
+          if (fsUser) {
+            await hydrateFromFirestore(fbUser, fsUser);
+            const token = await fbUser.getIdToken();
+            const fsSession: AuthSession = {
+              access_token: token,
+              refresh_token: fbUser.refreshToken || `fb_${fbUser.uid}`,
+              expires_at: Date.now() + 55 * 60 * 1000,
+              user: fsUser,
+            };
+            saveSession(fsSession);
+            setSession(fsSession);
+            if (fsUser.preferred_lang && fsUser.preferred_lang !== i18n.language) {
+              await i18n.changeLanguage(fsUser.preferred_lang);
+            }
+            await refreshUnread(fsUser.id);
+          }
+        } catch (err) {
+          console.error('Firebase hydration failed:', err);
         }
-        await refreshUnread(existing.user.id);
+      } else {
+        const existing = await refreshSessionIfNeeded();
+        if (existing) {
+          setSession(existing);
+          if (existing.user.preferred_lang && existing.user.preferred_lang !== i18n.language) {
+            await i18n.changeLanguage(existing.user.preferred_lang);
+          }
+          await refreshUnread(existing.user.id);
+        }
       }
       setBooting(false);
-    })();
+    });
+    return unsubAuth;
   }, [i18n, refreshUnread]);
+
+  // Real-time Firestore listeners (strictly gated on authReady && firebaseUser)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !session?.user) return;
+    const unsub = startRealtimeFirestoreListeners(firebaseUser, session.user.role, () => {
+      setRefreshTick((n) => n + 1);
+      refreshUnread(firebaseUser.uid);
+    });
+    return unsub;
+  }, [authReady, firebaseUser, session?.user?.id, session?.user?.role, refreshUnread]);
 
   useEffect(() => {
     const unsub = eventBus.subscribe((evt) => {

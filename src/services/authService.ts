@@ -9,6 +9,7 @@ import type {
   UserRole,
 } from '../types';
 import {eventBus} from './eventBus';
+import {signOutFirebase, syncLanguageToFirestore} from './firebaseSync';
 import {calculateAge, daysSinceDate} from './matchingEngine';
 import {loadDb, loadSession, makeId, saveDb, saveSession, simulateLatency} from './storage';
 
@@ -200,10 +201,12 @@ export async function updatePreferredLanguage(userId: string, lang: Language): P
       saveSession(session);
     }
   }
+  await syncLanguageToFirestore(lang);
 }
 
 /** Maps to: POST /auth/logout */
 export async function logout(): Promise<void> {
   await simulateLatency(60);
   saveSession(null);
+  await signOutFirebase();
 }
