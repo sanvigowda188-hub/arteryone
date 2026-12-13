@@ -1,0 +1,6 @@
+{
+  "name": "ArteryOne",
+  "description": "Bilingual (English / Kannada) Community Blood Donor & Volunteer Network PWA for Karnataka, India.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
